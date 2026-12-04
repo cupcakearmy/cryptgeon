@@ -133,6 +133,10 @@ services:
     #   start_period: 5s
 ```
 
+You can also deploy it on your own server with Appdonia:
+
+[![Deploy on Appdonia](https://appdonia.com/images/badges/deploy-on-appdonia.svg)](https://appdonia.com/self-host/cryptgeon)
+
 ### NGINX Proxy
 
 See the [examples/nginx](https://github.com/cupcakearmy/cryptgeon/tree/main/examples/nginx) folder. There an example with a simple proxy, and one with https. You need to specify the server names and certificates.
