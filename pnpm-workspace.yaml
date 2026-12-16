@@ -10,3 +10,6 @@ allowBuilds:
   esbuild: true
 
 minimumReleaseAge: 10080 # One week
+
+patchedDependencies:
+  lz4js@0.2.0: patches/lz4js@0.2.0.patch
