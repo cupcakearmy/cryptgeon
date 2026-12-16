@@ -23,6 +23,7 @@
 	import Switch from '$lib/ui/Switch.svelte'
 	import TextArea from '$lib/ui/TextArea.svelte'
 	import { createWorker } from '$lib/worker'
+	import mime from 'mime'
 	import { onMount } from 'svelte'
 
 	let note: { views: number; expiration: number } = $state({ views: 1, expiration: 60 })
@@ -60,23 +61,6 @@
 
 	const worker = createWorker()
 
-	function mimeToExt(mime: string): string {
-		const map: Record<string, string> = {
-			'image/svg+xml': 'svg',
-			'application/pdf': 'pdf',
-			'application/zip': 'zip',
-			'text/plain': 'txt',
-			'text/html': 'html',
-			'text/csv': 'csv',
-			'image/webp': 'webp',
-			'image/avif': 'avif',
-		}
-		if (map[mime]) return map[mime]
-		const subtype = mime.split('/')[1]
-		if (!subtype) return 'bin'
-		return subtype.split('+')[0]
-	}
-
 	async function handlePaste(e: ClipboardEvent) {
 		const data = e.clipboardData
 		if (!data) return
@@ -112,7 +96,7 @@
 
 		const dtos: FileDTO[] = await Promise.all(
 			pasted.map(async (file) => {
-				const ext = file.name.includes('.') ? '' : `.${mimeToExt(file.type)}`
+				const ext = file.name.includes('.') ? '' : `.${mime.getExtension(file.type) ?? 'bin'}`
 				const name =
 					file.name || `pasted-file-${Date.now()}-${Math.round(Math.random() * 1000)}${ext}`
 				const renamed = new File([file], name, { type: file.type })
