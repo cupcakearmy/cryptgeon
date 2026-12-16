@@ -1,12 +1,10 @@
 <script lang="ts">
 	import {
 		deriveKey,
+		extractSalt,
 		hexToBytes,
-		decode,
 		info,
 		get as apiGet,
-		unpackContent,
-		type FileDTO,
 	} from '@cryptgeon/shared'
 	import { onMount } from 'svelte'
 	import { t } from 'svelte-intl-precompile'
@@ -16,7 +14,7 @@
 	import ShowNote, { type DecryptedNote } from '$lib/ui/ShowNote.svelte'
 	import TextInput from '$lib/ui/TextInput.svelte'
 	import type { PageData } from './$types'
-	import { createWorker } from '$lib/worker'
+	import { unpackWithTimeout } from '$lib/worker'
 
 	interface Props {
 		data: PageData
@@ -30,7 +28,10 @@
 	let exists = $state(false)
 	let hasExtra = $state(false)
 
-	let loading: string | null = $state(null)
+	// Start in loading state: the existence probe only runs in onMount, and
+	// rendering the form (or worse, the not-found error) before it completes
+	// flashes wrong content on every page load.
+	let loading: string | null = $state('…')
 	let error: string | null = $state(null)
 
 	let valid = $derived(!!password?.length)
@@ -53,10 +54,14 @@
 		}
 	})
 
-	const worker = createWorker()
+	// The ciphertext is cached after the first download: every fetch consumes a
+	// view, so re-entering a wrong password must not hit the server again or
+	// a single typo would burn the remaining views.
+	let serverNote: Awaited<ReturnType<typeof apiGet>> | null = null
 
 	async function show(e: SubmitEvent) {
 		e.preventDefault()
+		if (loading) return
 		try {
 			if (!valid) {
 				error = $t('show.errors.no_password')
@@ -65,22 +70,23 @@
 
 			error = null
 			loading = $t('common.downloading')
-			const serverNote = await apiGet(id)
 			if (!serverNote) {
-				error = $t('show.errors.not_found')
-				return
+				serverNote = await apiGet(id)
+				if (!serverNote) {
+					error = $t('show.errors.not_found')
+					return
+				}
 			}
 
 			loading = $t('common.decrypting')
 			let key: Uint8Array
 			if (hasExtra && serverNote.meta.extra && serverNote.meta.extra.length > 0) {
-				const derivation = decode(serverNote.meta.extra) as any
-				key = deriveKey(password!, new Uint8Array(derivation.salt))
+				key = deriveKey(password!, extractSalt(serverNote.meta.extra))
 			} else {
 				key = hexToBytes(password!)
 			}
 
-			const content = await worker.unpack(serverNote.data, key)
+			const content = await unpackWithTimeout(serverNote.data, key)
 
 			switch (content.type) {
 				case 'text':
@@ -118,7 +124,7 @@
 		<ShowNote {note} />
 	{:else}
 		<form onsubmit={show}>
-			<fieldset>
+			<fieldset disabled={loading !== null}>
 				<p>{$t('show.explanation')}</p>
 				{#if hasExtra}
 					<TextInput
