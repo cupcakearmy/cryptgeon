@@ -1,0 +1,85 @@
+diff --git a/.npmignore b/.npmignore
+deleted file mode 100644
+index b512c09d476623ff4bf8d0d63c29b784925dbdf8..0000000000000000000000000000000000000000
+diff --git a/lz4.js b/lz4.js
+index 821dbb6f5e904f3e0816f2468881c4a518a7ae6a..8f572b7df281984629dba9aa54c242baff657e88 100644
+--- a/lz4.js
++++ b/lz4.js
+@@ -217,6 +217,9 @@ exports.decompressBlock = function decompressBlock (src, dst, sIndex, sLength, d
+       // Parse length.
+       if (literalCount === 0xf) {
+         while (true) {
++          if (sIndex >= sEnd) {
++            throw new Error('lz4: input exhausted in literal length');
++          }
+           literalCount += src[sIndex];
+           if (src[sIndex++] !== 0xff) {
+             break;
+@@ -224,7 +227,11 @@ exports.decompressBlock = function decompressBlock (src, dst, sIndex, sLength, d
+         }
+       }
+ 
+-      // Copy literals
++      // Copy literals. A corrupt stream can claim more literals than the input
++      // holds; without the check the copy loop spins on undefined bytes.
++      if (literalCount > sEnd - sIndex) {
++        throw new Error('lz4: literal run exceeds input');
++      }
+       for (n = sIndex + literalCount; sIndex < n;) {
+         dst[dIndex++] = src[sIndex++];
+       }
+@@ -243,6 +250,9 @@ exports.decompressBlock = function decompressBlock (src, dst, sIndex, sLength, d
+     // Parse length.
+     if (mLength === 0xf) {
+       while (true) {
++        if (sIndex >= sEnd) {
++          throw new Error('lz4: input exhausted in match length');
++        }
+         mLength += src[sIndex];
+         if (src[sIndex++] !== 0xff) {
+           break;
+@@ -252,8 +262,9 @@ exports.decompressBlock = function decompressBlock (src, dst, sIndex, sLength, d
+ 
+     mLength += minMatch;
+ 
+-    // Copy match.
+-    for (i = dIndex - mOffset, n = i + mLength; i < n;) {
++    // Copy match. The output buffer is sized exactly for valid streams, so
++    // stopping at its end changes nothing for them but bounds corrupt ones.
++    for (i = dIndex - mOffset, n = i + mLength; i < n && dIndex < dst.length;) {
+       dst[dIndex++] = dst[i++] | 0;
+     }
+   }
+@@ -421,6 +432,12 @@ exports.decompressFrame = function decompressFrame (src, dst) {
+   while (true) {
+     var compSize;
+ 
++    // A truncated frame must not parse as if it ended cleanly: reading the
++    // size past the end of the input yields zero bytes and looks exactly
++    // like the endmark.
++    if (sIndex + 4 > src.length) {
++      throw new Error('lz4: truncated frame');
++    }
+     compSize = util.readU32(src, sIndex);
+     sIndex += 4;
+ 
+@@ -438,11 +455,18 @@ exports.decompressFrame = function decompressFrame (src, dst) {
+       // Mask off the 'uncompressed' bit
+       compSize &= ~bsUncompressed;
+ 
+-      // Copy uncompressed data into destination buffer.
++      // A corrupt size must not drive the copy loop past the end of the
++      // input; otherwise it spins compSize times on undefined bytes.
++      if (compSize > src.length - sIndex) {
++        throw new Error('lz4: block exceeds input');
++      }
+       for (var j = 0; j < compSize; j++) {
+         dst[dIndex++] = src[sIndex++];
+       }
+     } else {
++      if (compSize > src.length - sIndex) {
++        throw new Error('lz4: block exceeds input');
++      }
+       // Decompress into blockBuf
+       dIndex = exports.decompressBlock(src, dst, sIndex, compSize, dIndex);
+       sIndex += compSize;
