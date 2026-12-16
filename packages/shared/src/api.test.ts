@@ -73,3 +73,57 @@ describe('api client', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('api hardening', () => {
+  it('surfaces server validation messages on create failure', async () => {
+    setServer(server)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      text: async () => 'views too high\n',
+    }))
+    await expect(create({ meta: { views: 999 }, data: new Uint8Array([1]) })).rejects.toThrow('views too high')
+    vi.unstubAllGlobals()
+  })
+
+  it('falls back to a generic message when the body is empty', async () => {
+    setServer(server)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 500,
+      text: async () => '',
+    }))
+    await expect(create({ meta: { views: 1 }, data: new Uint8Array([1]) })).rejects.toThrow('create failed')
+    vi.unstubAllGlobals()
+  })
+
+  it('does not iterate array-like extra payloads from hostile servers', async () => {
+    setServer(server)
+    const body = encode({ meta: { views: 1, extra: { length: 4e9 } }, data: [1] })
+    const fetchMock = mockFetch(new Uint8Array(body))
+    vi.stubGlobal('fetch', fetchMock)
+    const start = Date.now()
+    const note = await get('x')
+    expect(Date.now() - start).toBeLessThan(1000)
+    expect(note?.meta.extra?.length ?? 0).toBe(0)
+    vi.unstubAllGlobals()
+  })
+
+  it('still converts legacy array-form extras', async () => {
+    setServer(server)
+    const body = encode({ meta: { views: 1, extra: [4, 5, 6] }, data: [9] })
+    vi.stubGlobal('fetch', mockFetch(new Uint8Array(body)))
+    const note = await get('x')
+    expect(note?.meta.extra).toEqual(new Uint8Array([4, 5, 6]))
+    vi.unstubAllGlobals()
+  })
+
+  it('tolerates malformed consume responses without throwing', async () => {
+    setServer(server)
+    const body = encode({ unexpected: true })
+    vi.stubGlobal('fetch', mockFetch(new Uint8Array(body)))
+    const note = await get('x')
+    expect(note?.data).toBeInstanceOf(Uint8Array)
+    vi.unstubAllGlobals()
+  })
+})
