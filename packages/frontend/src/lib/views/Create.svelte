@@ -23,6 +23,7 @@
 	import Switch from '$lib/ui/Switch.svelte'
 	import TextArea from '$lib/ui/TextArea.svelte'
 	import { createWorker } from '$lib/worker'
+	import mime from 'mime'
 	import { onMount } from 'svelte'
 
 	let note: { views: number; expiration: number } = $state({ views: 1, expiration: 60 })
@@ -95,7 +96,7 @@
 
 		const dtos: FileDTO[] = await Promise.all(
 			pasted.map(async (file) => {
-				const ext = file.name.includes('.') ? '' : `.${file.type.split('/')[1] || 'bin'}`
+				const ext = file.name.includes('.') ? '' : `.${mime.getExtension(file.type) ?? 'bin'}`
 				const name =
 					file.name || `pasted-file-${Date.now()}-${Math.round(Math.random() * 1000)}${ext}`
 				const renamed = new File([file], name, { type: file.type })

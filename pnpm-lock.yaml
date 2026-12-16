@@ -79,6 +79,9 @@ importers:
       comlink:
         specifier: ^4.4.2
         version: 4.4.2
+      mime:
+        specifier: ^4.1.0
+        version: 4.1.0
       pretty-bytes:
         specifier: ^7.1.3
         version: 7.1.3
